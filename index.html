@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All In — Poker Night</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="table">
+    <header class="brand">
+      <div class="suits" aria-hidden="true">♠ ♥ ♣ ♦</div>
+      <h1>All In</h1>
+      <p class="tagline">Poker night, minus the chaos.</p>
+    </header>
+
+    <!-- Host: create a room -->
+    <section id="view-host" class="card hidden">
+      <h2>Who's the host / bank tonight?</h2>
+      <form id="host-form">
+        <label for="host-name">Host / Bank name</label>
+        <input id="host-name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="off" required />
+        <button type="submit" class="btn">Create room</button>
+      </form>
+    </section>
+
+    <!-- Player: join a room -->
+    <section id="view-join" class="card hidden">
+      <h2>You've been invited</h2>
+      <p class="muted">Room <span class="code" id="join-code"></span></p>
+      <form id="join-form">
+        <label for="player-name">Your name</label>
+        <input id="player-name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="off" required />
+        <button type="submit" class="btn">Join lobby</button>
+      </form>
+    </section>
+
+    <!-- Lobby (host + players) -->
+    <section id="view-lobby" class="card hidden">
+      <div class="lobby-head">
+        <h2>Lobby</h2>
+        <span class="status" id="status">Connecting…</span>
+      </div>
+      <p class="muted">Room <span class="code" id="lobby-code"></span></p>
+
+      <div id="invite" class="invite hidden">
+        <label for="invite-link">Invite link — send this to your players</label>
+        <div class="invite-row">
+          <input id="invite-link" type="text" readonly />
+          <button id="copy-btn" class="btn btn-small" type="button">Copy</button>
+        </div>
+        <button id="share-btn" class="btn btn-ghost hidden" type="button">Share…</button>
+      </div>
+
+      <div class="bank">
+        <span class="chip" aria-hidden="true"></span>
+        <div>
+          <div class="label">Host / Bank</div>
+          <div class="bank-name" id="bank-name">—</div>
+        </div>
+      </div>
+
+      <h3>Players <span class="count" id="player-count">0</span></h3>
+      <ul id="player-list" class="players"></ul>
+      <p id="empty" class="muted empty">Waiting for players to join…</p>
+
+      <p id="host-note" class="note hidden">Keep this page open — your browser is running the room.</p>
+    </section>
+
+    <!-- Error -->
+    <section id="view-error" class="card hidden">
+      <h2>Hmm, something's off</h2>
+      <p id="error-msg" class="muted"></p>
+      <a href="./" class="btn">Back to start</a>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
