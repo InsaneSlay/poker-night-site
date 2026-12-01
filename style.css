@@ -306,7 +306,88 @@ input[type="text"]:focus { border-color: var(--gold); }
   border: 3px dashed #fff;
   box-shadow: 0 0 0 1.5px var(--red);
 }
-#back-btn { max-width: 260px; }
+/* Lobby extras */
+.bank-row { background: rgba(232, 194, 106, 0.08) !important; }
+.tag-bank { display: block; margin: 1px 0 0 !important; color: var(--gold); text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; }
+.remove-spacer { width: 28px; flex: none; }
+.blinds h3 { margin-top: 20px; }
+.blind-row { display: flex; gap: 10px; }
+.buyin.blind { flex: 1; }
+.buyin.blind input { width: 100%; }
+.blind-label { margin-right: 6px; font-size: 11px; letter-spacing: 0.06em; color: var(--muted); }
+#start-hint { margin-top: 14px; }
+#reset-btn { margin-top: 10px; }
+
+/* Felt center */
+.felt-figures { display: flex; gap: 22px; justify-content: center; margin-top: 4px; }
+.felt-figures div { display: grid; }
+.felt-figures span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(245, 241, 230, 0.65); }
+.felt-figures strong { color: var(--gold); font-size: clamp(16px, 2.4vw, 22px); }
+.felt-log { min-height: 18px; max-width: 46ch; margin: 2px auto 0; font-size: 13px; color: rgba(245, 241, 230, 0.85); }
+
+/* Seats: states + role badges */
+.seat.clickable { cursor: pointer; }
+.seat.clickable:hover { border-color: var(--gold); }
+.seat.acting { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232, 194, 106, 0.55), 0 0 26px rgba(232, 194, 106, 0.45); }
+.seat.winner { border-color: #8be0a8; box-shadow: 0 0 0 3px rgba(80, 200, 120, 0.6), 0 0 26px rgba(80, 200, 120, 0.45); }
+.seat.folded, .seat.busted { opacity: 0.45; }
+.seat-note { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px; }
+.seat-note.allin { color: #ff9aa0; }
+.badges { position: absolute; top: -11px; right: -8px; display: flex; gap: 3px; }
+.badge {
+  min-width: 22px; height: 22px; padding: 0 5px;
+  display: grid; place-items: center;
+  font-size: 10px; font-weight: 800;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.badge.dealer { background: #fff; color: #111; border: 2px solid #111; }
+.badge.sb { background: #2457c5; color: #fff; }
+.badge.bb { background: var(--red); color: #fff; }
+
+/* Chips bet this hand */
+#bets { position: absolute; inset: 0; pointer-events: none; }
+.bet {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 4px;
+  font-size: 13px; font-weight: 700;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 999px;
+}
+
+/* Host controls under the table */
+.controls { margin-top: -18px; }
+.game-msg { min-height: 22px; margin: 0 0 12px; color: var(--muted); }
+.controls-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.controls-row .btn { width: auto; min-width: 150px; margin-top: 0; }
+.controls-row .btn:disabled { cursor: not-allowed; }
+
+/* Action panel (host acts for the selected player) */
+.action-panel {
+  position: fixed;
+  left: 50%; bottom: 16px;
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px));
+  padding: 16px;
+  text-align: left;
+  background: #141414;
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+  z-index: 10;
+}
+.ap-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+.ap-name { font-size: 20px; font-weight: 700; }
+.ap-sub { font-size: 13px; }
+.ap-row { display: flex; gap: 10px; }
+.ap-row .btn { flex: 1; }
+.ap-raise { flex: 1; margin-top: 14px; }
+.ap-raise input { width: 100%; }
+/* Leave room so the panel never hides the controls */
+.game:has(.action-panel:not(.hidden)) { padding-bottom: 260px; }
 
 /* Phones: stand the table up so seats fit */
 @media (max-width: 640px) {
