@@ -1,11 +1,11 @@
 :root {
-  --felt: #0b5d3b;
-  --felt-dark: #063a25;
+  --felt: #1a1a1a;
+  --felt-dark: #000000;
   --gold: #e8c26a;
   --red: #c8323c;
   --ink: #f5f1e6;
-  --muted: #b9cfc2;
-  --card: rgba(4, 30, 19, 0.72);
+  --muted: #a8a8a8;
+  --card: rgba(18, 18, 18, 0.85);
   --line: rgba(232, 194, 106, 0.28);
 }
 
@@ -40,6 +40,48 @@ h1 {
   text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
 }
 .tagline { margin: 0; color: var(--muted); }
+
+/* Poker chips scattered around the title */
+.title-wrap {
+  position: relative;
+  display: inline-block;
+  padding: 18px 70px;
+  margin: 28px 0 22px;
+}
+.title-wrap h1 { position: relative; z-index: 1; }
+.deco-chip {
+  --c: var(--red);
+  position: absolute;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--c) 0 38%, rgba(255,255,255,0.9) 39% 42%, var(--c) 43%),
+    var(--c);
+  border: 6px dashed rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 3px var(--c), 0 8px 18px rgba(0, 0, 0, 0.6);
+  animation: bob 4s ease-in-out infinite;
+}
+.c-red   { --c: #c8323c; }
+.c-blue  { --c: #2457c5; }
+.c-green { --c: #1f8a4c; }
+.c-gold  { --c: #c9971f; }
+.c-white { --c: #d9d9d9; border-color: rgba(30, 30, 30, 0.85); }
+.p1 { left: 0;     top: 6px;    transform: rotate(-14deg); width: 52px; height: 52px; }
+.p2 { left: 14px;  bottom: 0;   width: 36px; height: 36px; animation-delay: -1s; }
+.p3 { right: 4px;  top: 0;      width: 44px; height: 44px; animation-delay: -2s; }
+.p4 { right: 0;    bottom: 4px; width: 54px; height: 54px; animation-delay: -3s; }
+.p5 { left: 46%;   top: -16px;  width: 28px; height: 28px; animation-delay: -1.5s; }
+.p6 { left: 38%;   bottom: -14px; width: 30px; height: 30px; animation-delay: -2.5s; }
+
+@keyframes bob {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  50% { translate: 0 -6px; rotate: 18deg; }
+}
+@media (prefers-reduced-motion: reduce) { .deco-chip { animation: none; } }
+@media (max-width: 420px) {
+  .title-wrap { padding: 16px 48px; }
+  .deco-chip { scale: 0.75; }
+}
 
 .card {
   background: var(--card);
