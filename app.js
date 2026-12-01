@@ -111,12 +111,20 @@ function inPlay() {
   if (!h) return 0;
   return r2(Object.values(h.contrib).reduce((a, b) => a + b, 0) - (state.game.paid || 0));
 }
-function maxContrib() { const h = hand(); return h ? Math.max(0, ...Object.values(h.contrib)) : 0; }
+// Bets on the current street only (these are the chips in front of each player).
+function streetBets() { const h = hand(); if (!h) return {}; if (!h.bets) h.bets = {}; return h.bets; }
+function streetOf(id) { return streetBets()[id] || 0; }
+function maxStreet() { return Math.max(0, ...Object.values(streetBets())); }
+// Money already pulled into the middle from earlier streets.
+function middleTotal() {
+  const bets = r2(Object.values(streetBets()).reduce((a, b) => a + b, 0));
+  return r2(inPlay() - (state.game && state.game.stage === "betting" ? bets : 0));
+}
 function isFolded(id) { const h = hand(); return !!h && h.folded.includes(id); }
 function inHand(p) { const h = hand(); return !!h && p.id in h.contrib && !isFolded(p.id); }
 function canAct(p) { return inHand(p) && stackOf(p) > 0; }
 function hasChips(p) { return stackOf(p) > 0; }
-function toCall(p) { return r2(Math.min(stackOf(p), maxContrib() - contribOf(p.id))); }
+function toCall(p) { return r2(Math.min(stackOf(p), maxStreet() - streetOf(p.id))); }
 
 // Next seated player clockwise (seat order) after `id` that matches `pred`.
 function nextAfter(id, pred) {
@@ -185,6 +193,7 @@ function put(p, amount) {
   const a = r2(Math.min(stackOf(p), Math.max(0, amount)));
   p.stack = r2(stackOf(p) - a);
   hand().contrib[p.id] = r2(contribOf(p.id) + a);
+  streetBets()[p.id] = r2(streetOf(p.id) + a);
   return a;
 }
 
@@ -208,7 +217,10 @@ function dealHand() {
   const g = state.game;
   g.dealerId = roles.d;
   g.handNo = (g.handNo || 0) + 1;
-  g.hand = { contrib: {}, folded: [], sbId: roles.sb, bbId: roles.bb, log: [], street: "preflop" };
+  g.hand = {
+    contrib: {}, bets: {}, acted: [], folded: [],
+    sbId: roles.sb, bbId: roles.bb, log: [], street: "preflop",
+  };
   for (const p of seated().filter(hasChips)) g.hand.contrib[p.id] = 0;
   const sb = byId(roles.sb), bb = byId(roles.bb);
   const a = put(sb, num(state.blinds.sb));
@@ -225,21 +237,108 @@ function dealHand() {
 const NEXT_STREET = { preflop: "flop", flop: "turn", turn: "river", river: null };
 const BOARD_CARDS = { preflop: 0, flop: 3, turn: 4, river: 5 };
 
+// Move to the next street: bets go to the middle, everyone acts again.
 function dealStreet(street) {
   const h = hand();
   if (!h || NEXT_STREET[h.street || "preflop"] !== street) return;
-  snapshot();
   h.street = street;
+  h.bets = {};
+  h.acted = [];
   logLine(`${street[0].toUpperCase() + street.slice(1)} dealt`);
   // After the flop, action starts with the first player left of the dealer.
   const first = nextAfter(state.game.dealerId, canAct);
   state.game.actionId = first ? first.id : null;
+}
+
+// Betting on this street is over when every player who can still bet has
+// acted and matched the top bet (all-in players are done already).
+function roundComplete() {
+  const h = hand();
+  const actors = seated().filter(canAct);
+  const top = maxStreet();
+  if (actors.length === 0) return true;
+  if (actors.length === 1) return streetOf(actors[0].id) >= top; // nobody left to bet against
+  return actors.every((p) => h.acted.includes(p.id) && streetOf(p.id) >= top);
+}
+
+// Deal the next street, or run the board out if nobody can bet any more,
+// or go to the showdown after the river.
+function advanceStreet() {
+  const h = hand();
+  let next = NEXT_STREET[h.street || "preflop"];
+  if (!next) {
+    startAwarding({ auto: true });
+    return;
+  }
+  dealStreet(next);
+  // Everyone (or all but one) is all in: deal the rest of the board.
+  while (seated().filter(canAct).length < 2 && (next = NEXT_STREET[h.street])) dealStreet(next);
+  if (seated().filter(canAct).length < 2) {
+    logLine("Board run out — pick the winner");
+    startAwarding({ auto: true });
+    return;
+  }
   broadcast();
 }
 
 // Only animate cards the first time they appear, not on every re-render.
 let lastHoleHand = null;
 let lastBoardKey = "";
+let lastStreetKey = "";
+let lastBets = [];
+
+// ---------- chips in the middle ----------
+const PILE_COLORS = ["#c8323c", "#2457c5", "#1f8a4c", "#c9971f", "#1b1b1b"];
+
+// A pile of chips that grows with the pot (roughly logarithmic so it stays readable).
+function renderPile(amount) {
+  const pile = $("pile");
+  pile.innerHTML = "";
+  pile.classList.toggle("hidden", !(amount > 0));
+  if (!(amount > 0)) return;
+  const unit = num(state.blinds.bb) || 1;
+  const count = Math.max(1, Math.min(18, Math.round(Math.log2(amount / unit + 1) * 2.4)));
+  const stacks = el("div", "pile-stacks");
+  for (let s = 0; s < Math.ceil(count / 6); s++) {
+    const col = el("div", "pile-col");
+    const inCol = Math.min(6, count - s * 6);
+    for (let i = 0; i < inCol; i++) {
+      const chip = el("span", "pile-chip");
+      chip.style.setProperty("--c", PILE_COLORS[(s * 2 + i) % PILE_COLORS.length]);
+      chip.style.bottom = i * 5 + "px";
+      col.append(chip);
+    }
+    stacks.append(col);
+  }
+  pile.append(stacks, el("span", "pile-amount", money(amount)));
+}
+
+// Slide the chips that were in front of players into the pile.
+function collectChips(fromBets) {
+  const table = document.querySelector(".poker-table");
+  const layer = $("flying");
+  const tr = table.getBoundingClientRect();
+  const target = $("pile").getBoundingClientRect();
+  const tx = target.width ? ((target.left + target.width * 0.3 - tr.left) / tr.width) * 100 : 50;
+  const ty = target.height ? ((target.top + target.height / 2 - tr.top) / tr.height) * 100 : 50;
+  for (const b of fromBets) {
+    const chip = el("div", "bet flying-bet");
+    chip.append(el("span", "mini-chip"), document.createTextNode(money(b.amount)));
+    chip.style.left = b.x + "%";
+    chip.style.top = b.y + "%";
+    layer.append(chip);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      chip.style.left = tx + "%";
+      chip.style.top = ty + "%";
+      chip.style.opacity = "0";
+    }));
+    setTimeout(() => chip.remove(), 700);
+  }
+  const pile = $("pile");
+  pile.classList.remove("bump");
+  void pile.offsetWidth;
+  pile.classList.add("bump");
+}
 
 function renderBoard(g) {
   const h = g.hand;
@@ -261,14 +360,23 @@ function renderBoard(g) {
   lastBoardKey = `${g.handNo}:${count}`;
 }
 
-function afterAction(p) {
+function afterAction(p, topBefore) {
   const g = state.game;
+  const h = hand();
   const live = seated().filter((x) => inHand(x));
   if (live.length === 1) {
     awardAllTo(live[0].id);
     return;
   }
-  const next = nextAfter(p.id, canAct);
+  // A raise reopens the action: everyone else has to respond again.
+  if (topBefore != null && streetOf(p.id) > topBefore) h.acted = [p.id];
+  else if (!h.acted.includes(p.id)) h.acted.push(p.id);
+
+  if (roundComplete()) {
+    advanceStreet();
+    return;
+  }
+  const next = nextAfter(p.id, (x) => canAct(x) && !(h.acted.includes(x.id) && streetOf(x.id) >= maxStreet()));
   g.actionId = next ? next.id : null;
   broadcast();
 }
@@ -288,19 +396,22 @@ function actRaise(p, by) {
   by = r2(by);
   if (!(by > 0)) return;
   snapshot();
+  const top = maxStreet();
   const a = put(p, toCall(p) + by);
+  const verb = top > 0 ? "raises" : "bets";
   logLine(stackOf(p) === 0
-    ? `${p.name} raises to ${money(contribOf(p.id))} — all in`
-    : `${p.name} raises ${money(by)} (to ${money(contribOf(p.id))})`);
-  afterAction(p);
+    ? `${p.name} ${verb} to ${money(streetOf(p.id))} — all in`
+    : top > 0 ? `${p.name} raises ${money(by)} (to ${money(streetOf(p.id))})` : `${p.name} bets ${money(by)}`);
+  afterAction(p, top);
   return a;
 }
 
 function actAllIn(p) {
   snapshot();
+  const top = maxStreet();
   const a = put(p, stackOf(p));
   logLine(`${p.name} goes all in for ${money(a)}`);
-  afterAction(p);
+  afterAction(p, top);
 }
 
 function actFold(p) {
@@ -367,8 +478,8 @@ function payPot(pot, i, ids) {
   g.results.push(msg);
 }
 
-function startAwarding() {
-  snapshot();
+function startAwarding({ auto = false } = {}) {
+  if (!auto) snapshot();
   const g = state.game;
   g.pots = computePots();
   g.potIndex = 0;
@@ -598,6 +709,7 @@ function renderTable() {
   bets.innerHTML = "";
   const order = seated();
   const n = order.length;
+  const shownBets = [];
 
   order.forEach((p, i) => {
     // Seat 1 at the top, then clockwise around the oval.
@@ -647,8 +759,8 @@ function renderTable() {
     if (isHost) seat.onclick = () => onSeatClick(p);
     seats.append(seat);
 
-    // Chips bet this hand, pushed toward the middle of the felt.
-    const c = contribOf(p.id);
+    // Chips bet on this street, in front of the player.
+    const c = g.stage === "betting" ? streetOf(p.id) : 0;
     if (h && c > 0) {
       // Tall (phone) table vs wide table need different spacing to clear the seats.
       const tall = window.matchMedia("(max-width: 640px)").matches;
@@ -661,11 +773,22 @@ function renderTable() {
       bet.style.top = bp.y + "%";
       bet.append(el("span", "mini-chip"), document.createTextNode(money(c)));
       bets.append(bet);
+      shownBets.push({ x: bp.x, y: bp.y, amount: c });
     }
   });
 
-  if (h) lastHoleHand = g.handNo;
   renderBoard(g);
+  renderPile(h ? middleTotal() : 0);
+
+  // When a street ends, slide the old bets into the middle pile.
+  const streetKey = h ? `${g.handNo}:${h.street}:${g.stage}` : "";
+  if (streetKey !== lastStreetKey && lastBets.length && h && lastStreetKey.startsWith(g.handNo + ":")) {
+    collectChips(lastBets);
+  }
+  lastStreetKey = streetKey;
+  lastBets = shownBets;
+
+  if (h) lastHoleHand = g.handNo;
   renderControls(g);
   renderActionPanel(g);
   renderSeatPanel(g);
@@ -726,18 +849,12 @@ function renderControls(g) {
       button("Change dealer", () => { state.game.stage = "pickDealer"; broadcast(); }, "btn btn-ghost"),
       undoBtn, lobbyBtn);
   } else if (g.stage === "betting") {
-    msg.textContent = actor
-      ? `Action on ${actor.name}. Tap any seat to act for someone else.`
-      : NEXT_STREET[g.hand.street || "preflop"]
-        ? `Tap a seat to act, deal the ${NEXT_STREET[g.hand.street || "preflop"]}, or end the hand.`
-        : "Tap a seat to act, or end the hand to pick the winner.";
     const next = NEXT_STREET[g.hand.street || "preflop"];
-    if (next) {
-      row.append(button(`Deal ${next}`, () => dealStreet(next)),
-        button("End hand", startAwarding, "btn btn-ghost"), undoBtn, lobbyBtn);
-    } else {
-      row.append(button("End hand", startAwarding), undoBtn, lobbyBtn);
-    }
+    msg.textContent = (actor
+      ? `Action on ${actor.name}. Tap any seat to act for someone else.`
+      : "Tap a seat to act.")
+      + (next ? ` The ${next} deals itself once everyone has acted.` : " The showdown starts once everyone has acted.");
+    row.append(button("End hand now", () => startAwarding(), "btn btn-ghost"), undoBtn, lobbyBtn);
   } else if (g.stage === "awarding") {
     const pot = g.pots[g.potIndex];
     const label = g.pots.length > 1 ? potLabel(g.potIndex) : "Pot";
@@ -771,8 +888,8 @@ function renderActionPanel(g) {
   $("ap-name").textContent = p.name;
   $("ap-sub").textContent = `Stack ${money(stackOf(p))} · in this hand ${money(contribOf(p.id))}`;
   $("ap-call").textContent = need > 0 ? `Call ${money(need)}` : "Check";
-  $("ap-raise-btn").textContent = maxContrib() - contribOf(p.id) > 0 || maxContrib() > 0 ? "Raise" : "Bet";
-  $("ap-raise").placeholder = maxContrib() > 0 ? "Raise by" : "Bet";
+  $("ap-raise-btn").textContent = maxStreet() > 0 ? "Raise" : "Bet";
+  $("ap-raise").placeholder = maxStreet() > 0 ? "Raise by" : "Bet amount";
   $("ap-allin").textContent = `All in (${money(stackOf(p))})`;
   panel.dataset.for = p.id;
 }

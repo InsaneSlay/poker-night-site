@@ -475,3 +475,39 @@ body:has(.action-panel:not(.hidden)) main { padding-bottom: 300px; }
   .hole { top: -24px; }
   .board { gap: 4px; }
 }
+
+/* ---- Pot pile in the middle ---- */
+.pile { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 2px 0 4px; }
+.pile-stacks { display: flex; gap: 3px; align-items: flex-end; }
+.pile-col { position: relative; width: 24px; height: 50px; }
+.pile-chip {
+  position: absolute; left: 0;
+  width: 24px; height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+  border: 1.5px dashed rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+.pile-amount {
+  padding: 3px 10px;
+  font-weight: 700; font-size: 15px;
+  color: var(--gold);
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 999px;
+}
+.pile.bump { animation: bump 0.5s ease-out 0.45s; }
+@keyframes bump { 50% { transform: scale(1.12); } }
+
+/* Bets sliding into the pile */
+#flying { position: absolute; inset: 0; pointer-events: none; }
+.flying-bet { transition: left 0.55s ease-in, top 0.55s ease-in, opacity 0.55s ease-in 0.15s; z-index: 3; }
+
+@media (max-width: 640px) {
+  .pile-col { width: 18px; height: 40px; }
+  .pile-chip { width: 18px; height: 7px; }
+  .pile-amount { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flying-bet { transition: none; }
+  .pile.bump { animation: none; }
+}
