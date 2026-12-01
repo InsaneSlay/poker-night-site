@@ -208,7 +208,7 @@ function dealHand() {
   const g = state.game;
   g.dealerId = roles.d;
   g.handNo = (g.handNo || 0) + 1;
-  g.hand = { contrib: {}, folded: [], sbId: roles.sb, bbId: roles.bb, log: [] };
+  g.hand = { contrib: {}, folded: [], sbId: roles.sb, bbId: roles.bb, log: [], street: "preflop" };
   for (const p of seated().filter(hasChips)) g.hand.contrib[p.id] = 0;
   const sb = byId(roles.sb), bb = byId(roles.bb);
   const a = put(sb, num(state.blinds.sb));
@@ -219,6 +219,46 @@ function dealHand() {
   const first = nextAfter(bb.id, canAct);
   g.actionId = first ? first.id : null;
   broadcast();
+}
+
+// ---------- board: flop / turn / river ----------
+const NEXT_STREET = { preflop: "flop", flop: "turn", turn: "river", river: null };
+const BOARD_CARDS = { preflop: 0, flop: 3, turn: 4, river: 5 };
+
+function dealStreet(street) {
+  const h = hand();
+  if (!h || NEXT_STREET[h.street || "preflop"] !== street) return;
+  snapshot();
+  h.street = street;
+  logLine(`${street[0].toUpperCase() + street.slice(1)} dealt`);
+  // After the flop, action starts with the first player left of the dealer.
+  const first = nextAfter(state.game.dealerId, canAct);
+  state.game.actionId = first ? first.id : null;
+  broadcast();
+}
+
+// Only animate cards the first time they appear, not on every re-render.
+let lastHoleHand = null;
+let lastBoardKey = "";
+
+function renderBoard(g) {
+  const h = g.hand;
+  const count = h ? BOARD_CARDS[h.street || "preflop"] : 0;
+  const board = $("board");
+  $("felt-logo").classList.toggle("hidden", count > 0);
+  board.classList.toggle("hidden", count === 0);
+  board.innerHTML = "";
+  if (!count) return;
+  const prevCount = lastBoardKey.startsWith(g.handNo + ":") ? Number(lastBoardKey.split(":")[1]) : 0;
+  for (let i = 0; i < 5; i++) {
+    const slot = el("span", i < count ? "card-back board-card" : "card-slot");
+    if (i < count && i >= prevCount) {
+      slot.classList.add("dealing");
+      slot.style.animationDelay = (i - prevCount) * 0.12 + "s";
+    }
+    board.append(slot);
+  }
+  lastBoardKey = `${g.handNo}:${count}`;
 }
 
 function afterAction(p) {
@@ -531,7 +571,11 @@ function renderTable() {
   $("game-log").textContent = g.lastMsg || "";
 
   // Main / side pot breakdown whenever there's more than one pot.
-  const pots = g.stage === "awarding" && g.pots ? g.pots : h ? computePots() : [];
+  // While betting, only show the split once someone is actually all in, and
+  // leave out "uncalled" money (someone may still call it).
+  const anyAllIn = h && seated().some((p) => inHand(p) && stackOf(p) === 0);
+  const pots = g.stage === "awarding" && g.pots ? g.pots
+    : h && anyAllIn ? computePots().filter((p, i) => !(i > 0 && p.uncalled)) : [];
   const potsEl = $("game-pots");
   potsEl.innerHTML = "";
   if (pots.length > 1) {
@@ -584,6 +628,14 @@ function renderTable() {
     if (roles && roles.bb === p.id) badges.append(el("span", "badge bb", "BB"));
     if (badges.childElementCount) seat.append(badges);
 
+    // Two face-down hole cards for everyone dealt in and still in the hand.
+    if (h && inHand(p)) {
+      const hole = el("div", "hole" + (lastHoleHand === g.handNo ? "" : " dealing"));
+      hole.append(el("span", "card-back"), el("span", "card-back"));
+      seat.append(hole);
+      seat.classList.add("has-cards");
+    }
+
     seat.append(el("div", "seat-name", p.name));
     const stack = el("div", "seat-stack");
     stack.append(el("span", "mini-chip"), document.createTextNode(money(stackOf(p))));
@@ -612,6 +664,8 @@ function renderTable() {
     }
   });
 
+  if (h) lastHoleHand = g.handNo;
+  renderBoard(g);
   renderControls(g);
   renderActionPanel(g);
   renderSeatPanel(g);
@@ -674,8 +728,16 @@ function renderControls(g) {
   } else if (g.stage === "betting") {
     msg.textContent = actor
       ? `Action on ${actor.name}. Tap any seat to act for someone else.`
-      : "Betting done — end the hand to pick the winner.";
-    row.append(button("End hand", startAwarding), undoBtn, lobbyBtn);
+      : NEXT_STREET[g.hand.street || "preflop"]
+        ? `Tap a seat to act, deal the ${NEXT_STREET[g.hand.street || "preflop"]}, or end the hand.`
+        : "Tap a seat to act, or end the hand to pick the winner.";
+    const next = NEXT_STREET[g.hand.street || "preflop"];
+    if (next) {
+      row.append(button(`Deal ${next}`, () => dealStreet(next)),
+        button("End hand", startAwarding, "btn btn-ghost"), undoBtn, lobbyBtn);
+    } else {
+      row.append(button("End hand", startAwarding), undoBtn, lobbyBtn);
+    }
   } else if (g.stage === "awarding") {
     const pot = g.pots[g.potIndex];
     const label = g.pots.length > 1 ? potLabel(g.potIndex) : "Pot";

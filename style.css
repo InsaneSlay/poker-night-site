@@ -428,3 +428,50 @@ body:has(.action-panel:not(.hidden)) main { padding-bottom: 300px; }
 }
 .controls .felt-log { margin: 0 auto 6px; font-size: 15px; font-weight: 600; color: var(--gold); max-width: 60ch; }
 .controls .felt-log:empty { display: none; }
+
+/* ---- Cards (backs only) ---- */
+.card-back {
+  display: inline-block;
+  width: 26px; height: 37px;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 7px),
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 7px),
+    linear-gradient(160deg, #b3242f, #6e1219);
+  border: 2.5px solid #f5f1e6;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* Two hole cards peeking above each seat */
+.seat.has-cards { margin-top: 10px; }
+.hole {
+  position: absolute;
+  top: -30px; left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  pointer-events: none;
+}
+.hole .card-back:first-child { transform: rotate(-9deg) translateX(4px); }
+.hole .card-back:last-child  { transform: rotate(9deg) translateX(-4px); }
+.hole.dealing .card-back { animation: deal-in 0.35s ease-out backwards; }
+.hole.dealing .card-back:last-child { animation-delay: 0.1s; }
+.seat .seat-num, .seat .badges { z-index: 2; }
+
+/* Board: 5 slots, cards fill in as streets are dealt */
+.board { display: flex; gap: 6px; justify-content: center; margin-bottom: 4px; }
+.board .card-back, .board .card-slot { width: clamp(30px, 5vw, 46px); height: clamp(43px, 7.1vw, 66px); border-radius: 5px; }
+.card-slot { display: inline-block; border: 2px dashed rgba(245, 241, 230, 0.22); }
+.board-card.dealing { animation: deal-in 0.4s ease-out backwards; }
+
+@keyframes deal-in {
+  from { opacity: 0; translate: 0 -40px; scale: 0.6; }
+  to   { opacity: 1; translate: 0 0; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hole.dealing .card-back, .board-card.dealing { animation: none; }
+}
+@media (max-width: 640px) {
+  .card-back { width: 20px; height: 29px; border-width: 2px; }
+  .hole { top: -24px; }
+  .board { gap: 4px; }
+}
