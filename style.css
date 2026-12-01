@@ -387,7 +387,6 @@ input[type="text"]:focus { border-color: var(--gold); }
 .ap-raise { flex: 1; margin-top: 14px; }
 .ap-raise input { width: 100%; }
 /* Leave room so the panel never hides the controls */
-.game:has(.action-panel:not(.hidden)) { padding-bottom: 260px; }
 
 /* Phones: stand the table up so seats fit */
 @media (max-width: 640px) {
@@ -401,3 +400,31 @@ input[type="text"]:focus { border-color: var(--gold); }
 .hidden { display: none !important; }
 
 @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Side pots */
+.felt-pots { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 52ch; margin: 2px auto 0; }
+.felt-pots:empty { display: none; }
+.pot-chip {
+  padding: 3px 10px;
+  font-size: 12px; font-weight: 600;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(232, 194, 106, 0.35);
+  border-radius: 999px;
+}
+.pot-chip.current { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 12px rgba(232, 194, 106, 0.4); }
+.pot-chip.done { opacity: 0.45; text-decoration: line-through; }
+.seat.ineligible { opacity: 0.45; }
+
+/* Add-player / seat panels */
+#add-panel label[for="add-name"] { margin-top: 10px; }
+.btn.danger { color: #ff9aa0; border-color: rgba(200, 50, 60, 0.5); }
+#lobby-add-btn { margin-top: 4px; }
+body:has(.action-panel:not(.hidden)) main { padding-bottom: 300px; }
+.pot-chip.uncalled { font-style: italic; color: var(--muted); border-style: dashed; }
+@media (max-width: 640px) {
+  .felt-center { max-width: 62%; margin: 0 auto; }
+  .felt-log { font-size: 12px; }
+}
+.controls .felt-log { margin: 0 auto 6px; font-size: 15px; font-weight: 600; color: var(--gold); max-width: 60ch; }
+.controls .felt-log:empty { display: none; }

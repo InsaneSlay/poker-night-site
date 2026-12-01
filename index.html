@@ -74,6 +74,7 @@
       <h3>Players <span class="count" id="player-count">0</span></h3>
       <ul id="player-list" class="players"></ul>
       <p id="empty" class="muted empty">Waiting for players to join…</p>
+      <button id="lobby-add-btn" class="btn btn-ghost hidden" type="button">+ Add player</button>
       <p id="total-row" class="total hidden">Pot (all buy-ins) <strong id="lobby-total">$0</strong></p>
 
       <div id="blinds-host" class="blinds hidden">
@@ -104,7 +105,7 @@
                 <div><span>Pot</span><strong id="game-pot">$0</strong></div>
                 <div><span>In play</span><strong id="game-inplay">$0</strong></div>
               </div>
-              <div class="felt-log" id="game-log"></div>
+              <div class="felt-pots" id="game-pots"></div>
             </div>
           </div>
           <div id="bets"></div>
@@ -113,6 +114,7 @@
       </div>
 
       <div class="controls">
+        <p id="game-log" class="felt-log"></p>
         <p id="game-msg" class="game-msg"></p>
         <div id="controls-row" class="controls-row"></div>
       </div>
@@ -137,6 +139,39 @@
         <button id="ap-allin" class="btn btn-ghost" type="button">All in</button>
       </div>
     </section>
+
+    <!-- Host: add a player by hand (no phone needed) -->
+    <form id="add-panel" class="action-panel hidden">
+      <div class="ap-head">
+        <div>
+          <div class="ap-name">Add player</div>
+          <div class="muted ap-sub">For someone without a phone — you'll run their seat.</div>
+        </div>
+        <button id="add-close" class="icon-btn remove" type="button" title="Close">✕</button>
+      </div>
+      <label for="add-name">Name</label>
+      <input id="add-name" type="text" maxlength="24" placeholder="Player name" autocomplete="off" required />
+      <div class="ap-row">
+        <label class="buyin ap-raise"><span>$</span><input id="add-buyin" type="number" min="0" step="any" inputmode="decimal" placeholder="Buy-in" aria-label="Buy-in" /></label>
+        <button class="btn" type="submit">Add</button>
+      </div>
+    </form>
+
+    <!-- Host: rebuy / remove a seated player -->
+    <div id="seat-panel" class="action-panel hidden">
+      <div class="ap-head">
+        <div>
+          <div class="ap-name" id="sp-name"></div>
+          <div class="muted ap-sub" id="sp-sub"></div>
+        </div>
+        <button id="sp-close" class="icon-btn remove" type="button" title="Close">✕</button>
+      </div>
+      <div class="ap-row">
+        <label class="buyin ap-raise"><span>$</span><input id="sp-rebuy" type="number" min="0" step="any" inputmode="decimal" placeholder="Rebuy amount" aria-label="Rebuy amount" /></label>
+        <button id="sp-rebuy-btn" class="btn" type="button">Rebuy</button>
+      </div>
+      <button id="sp-remove" class="btn btn-ghost danger" type="button">Remove from game</button>
+    </div>
 
     <!-- Error -->
     <section id="view-error" class="card hidden">

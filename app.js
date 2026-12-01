@@ -106,7 +106,11 @@ function stackOf(p) { return p.stack == null ? num(p.buyIn) : p.stack; }
 function potTotal() { return r2(state.players.reduce((s, p) => s + num(p.buyIn), 0)); }
 function hand() { return state.game && state.game.hand; }
 function contribOf(id) { const h = hand(); return h ? h.contrib[id] || 0 : 0; }
-function inPlay() { const h = hand(); return h ? r2(Object.values(h.contrib).reduce((a, b) => a + b, 0)) : 0; }
+function inPlay() {
+  const h = hand();
+  if (!h) return 0;
+  return r2(Object.values(h.contrib).reduce((a, b) => a + b, 0) - (state.game.paid || 0));
+}
 function maxContrib() { const h = hand(); return h ? Math.max(0, ...Object.values(h.contrib)) : 0; }
 function isFolded(id) { const h = hand(); return !!h && h.folded.includes(id); }
 function inHand(p) { const h = hand(); return !!h && p.id in h.contrib && !isFolded(p.id); }
@@ -221,7 +225,7 @@ function afterAction(p) {
   const g = state.game;
   const live = seated().filter((x) => inHand(x));
   if (live.length === 1) {
-    award([live[0].id], true);
+    awardAllTo(live[0].id);
     return;
   }
   const next = nextAfter(p.id, canAct);
@@ -266,30 +270,124 @@ function actFold(p) {
   afterAction(p);
 }
 
-function award(ids, auto = false) {
-  if (!ids.length) return;
-  if (!auto) snapshot();
+// ---------- side pots ----------
+// Every distinct amount a still-live player has put in is a "level". Each
+// level makes a pot that only players who reached it can win. Folded money
+// stays in the pots; a bet nobody could match becomes a one-player pot that
+// simply goes back to the bettor.
+function computePots() {
+  const h = hand();
+  if (!h) return [];
+  const all = Object.entries(h.contrib);
+  const live = all.filter(([id]) => !h.folded.includes(id));
+  const levels = [...new Set(live.map(([, c]) => c).filter((c) => c > 0))].sort((a, b) => a - b);
+  const pots = [];
+  let prev = 0;
+  for (const L of levels) {
+    const amount = r2(all.reduce((s, [, c]) => s + Math.min(c, L) - Math.min(c, prev), 0));
+    const eligible = live.filter(([, c]) => c >= L).map(([id]) => id);
+    // A one-player pot made only of that player's own chips is a bet nobody called.
+    const uncalled = eligible.length === 1 && !all.some(([id, c]) => id !== eligible[0] && c > prev);
+    const last = pots[pots.length - 1];
+    if (last && last.eligible.join() === eligible.join()) {
+      last.amount = r2(last.amount + amount);
+      last.uncalled = last.uncalled && uncalled;
+    } else if (amount > 0) pots.push({ amount, eligible, uncalled });
+    prev = L;
+  }
+  // Folded money above the top live level still belongs to the last pot.
+  const total = r2(all.reduce((s, [, c]) => s + c, 0));
+  const counted = r2(pots.reduce((s, p) => s + p.amount, 0));
+  if (total > counted) {
+    if (pots.length) pots[pots.length - 1].amount = r2(pots[pots.length - 1].amount + total - counted);
+    else pots.push({ amount: r2(total - counted), eligible: live.map(([id]) => id) });
+  }
+  return pots;
+}
+
+function potLabel(i) { return i === 0 ? "Main pot" : `Side pot ${i}`; }
+
+function payPot(pot, i, ids) {
   const g = state.game;
-  const total = inPlay();
-  const share = Math.floor((total * 100) / ids.length) / 100;
-  let remainder = r2(total - share * ids.length);
+  const share = Math.floor((pot.amount * 100) / ids.length) / 100;
+  let remainder = r2(pot.amount - share * ids.length);
   for (const id of ids) {
     const p = byId(id);
     if (!p) continue;
     p.stack = r2(stackOf(p) + share + remainder);
     remainder = 0;
   }
-  const names = ids.map((id) => byId(id)?.name).filter(Boolean);
-  const msg = names.length === 1
-    ? `${names[0]} wins ${money(total)}${auto ? " — everyone else folded" : ""}`
-    : `${names.join(" & ")} split ${money(total)}`;
+  g.paid = r2((g.paid || 0) + pot.amount);
+  const names = ids.map((id) => byId(id)?.name || "?");
+  const label = g.pots.length > 1 ? potLabel(i) : "the pot";
+  let msg;
+  if (pot.uncalled && i > 0) msg = `${names[0]} gets back ${money(pot.amount)} nobody called`;
+  else if (names.length === 1) msg = `${names[0]} wins ${label} (${money(pot.amount)})`;
+  else msg = `${names.join(" & ")} split ${label} (${money(pot.amount)})`;
+  g.results.push(msg);
+}
+
+function startAwarding() {
+  snapshot();
+  const g = state.game;
+  g.pots = computePots();
+  g.potIndex = 0;
+  g.results = [];
+  g.paid = 0;
+  g.stage = "awarding";
+  g.actionId = null;
+  local.winners.clear();
+  advancePots();
+}
+
+// Pay out any pot only one player can win, then stop at the next real decision.
+function advancePots() {
+  const g = state.game;
+  while (g.potIndex < g.pots.length && g.pots[g.potIndex].eligible.length === 1) {
+    const pot = g.pots[g.potIndex];
+    payPot(pot, g.potIndex, pot.eligible);
+    g.potIndex++;
+  }
+  if (g.potIndex >= g.pots.length) finishHand();
+  else broadcast();
+}
+
+function awardCurrentPot(ids) {
+  const g = state.game;
+  const pot = g.pots[g.potIndex];
+  const valid = ids.filter((id) => pot.eligible.includes(id));
+  if (!valid.length) return;
+  snapshot();
+  payPot(pot, g.potIndex, valid);
+  g.potIndex++;
+  local.winners.clear();
+  advancePots();
+}
+
+// Everyone else folded: the last player standing takes every pot.
+function awardAllTo(id) {
+  const g = state.game;
+  g.pots = computePots();
+  g.results = [];
+  g.paid = 0;
+  const total = r2(g.pots.reduce((s, p) => s + p.amount, 0));
+  payPot({ amount: total, eligible: [id] }, 0, [id]);
+  g.results = [`${byId(id).name} wins ${money(total)} — everyone else folded`];
+  finishHand();
+}
+
+function finishHand() {
+  const g = state.game;
+  g.lastMsg = g.results.join(" · ");
   g.hand = null;
+  g.pots = null;
+  g.results = null;
+  g.paid = 0;
   g.actionId = null;
   g.stage = "ready";
   // Rotate the button clockwise to the next player who still has chips.
   const next = nextAfter(g.dealerId, hasChips);
   if (next) g.dealerId = next.id;
-  g.lastMsg = msg;
   local.winners.clear();
   broadcast();
 }
@@ -345,6 +443,8 @@ function renderLobby() {
     const nameWrap = el("span", "pname", p.name);
     if (isBank) nameWrap.append(el("span", "tag tag-bank", sittingOut ? "bank · not playing" : "bank"));
     if (p.online === false) nameWrap.append(el("span", "tag", "offline"));
+    if (p.manual) nameWrap.append(el("span", "tag", "no phone"));
+    if (p.rebuys) nameWrap.append(el("span", "tag", `${p.rebuys} rebuy${p.rebuys > 1 ? "s" : ""}`));
     if (p.id === state.myId) nameWrap.append(el("span", "tag you", "you"));
     li.append(nameWrap);
 
@@ -407,6 +507,7 @@ function renderLobby() {
   $("start-hint").classList.toggle("hidden", !isHost || !problem);
   $("reset-btn").classList.toggle("hidden", !isHost || !state.game);
   $("waiting-start").classList.toggle("hidden", isHost);
+  $("lobby-add-btn").classList.toggle("hidden", !isHost);
 }
 
 function startProblem() {
@@ -429,6 +530,24 @@ function renderTable() {
   $("game-inplay").textContent = money(inPlay());
   $("game-log").textContent = g.lastMsg || "";
 
+  // Main / side pot breakdown whenever there's more than one pot.
+  const pots = g.stage === "awarding" && g.pots ? g.pots : h ? computePots() : [];
+  const potsEl = $("game-pots");
+  potsEl.innerHTML = "";
+  if (pots.length > 1) {
+    pots.forEach((pot, i) => {
+      const done = g.stage === "awarding" && i < g.potIndex;
+      const current = g.stage === "awarding" && i === g.potIndex;
+      const uncalled = i > 0 && pot.uncalled;
+      const chip = el("span", "pot-chip" + (done ? " done" : "") + (current ? " current" : "") + (uncalled ? " uncalled" : ""),
+        uncalled
+          ? `${byId(pot.eligible[0])?.name}'s uncalled ${money(pot.amount)}`
+          : `${potLabel(i)} ${money(pot.amount)}`);
+      chip.title = pot.eligible.map((id) => byId(id)?.name).join(", ");
+      potsEl.append(chip);
+    });
+  }
+
   const seats = $("seats");
   const bets = $("bets");
   seats.innerHTML = "";
@@ -450,6 +569,8 @@ function renderTable() {
     if (!h && !hasChips(p)) classes.push("busted");
     if (g.actionId === p.id && g.stage === "betting") classes.push("acting");
     if (g.stage === "awarding" && local.winners.has(p.id)) classes.push("winner");
+    if (g.stage === "awarding" && g.pots && !isFolded(p.id) && h && p.id in h.contrib
+        && !g.pots[g.potIndex].eligible.includes(p.id)) classes.push("ineligible");
     if (isHost) classes.push("clickable");
 
     const seat = el("div", classes.join(" "));
@@ -477,7 +598,12 @@ function renderTable() {
     // Chips bet this hand, pushed toward the middle of the felt.
     const c = contribOf(p.id);
     if (h && c > 0) {
-      const bp = pos(31);
+      // Tall (phone) table vs wide table need different spacing to clear the seats.
+      const tall = window.matchMedia("(max-width: 640px)").matches;
+      const bp = {
+        x: 50 + (tall ? 22 : 36) * Math.cos(angle),
+        y: 50 + (tall ? 40 : 31) * Math.sin(angle),
+      };
       const bet = el("div", "bet");
       bet.style.left = bp.x + "%";
       bet.style.top = bp.y + "%";
@@ -488,6 +614,7 @@ function renderTable() {
 
   renderControls(g);
   renderActionPanel(g);
+  renderSeatPanel(g);
 }
 
 function onSeatClick(p) {
@@ -501,10 +628,12 @@ function onSeatClick(p) {
       broadcast();
     }
   } else if (g.stage === "awarding") {
-    if (!inHand(p)) return;
+    if (!g.pots[g.potIndex].eligible.includes(p.id)) return;
     if (local.winners.has(p.id)) local.winners.delete(p.id);
     else local.winners.add(p.id);
     renderTable();
+  } else if (g.stage === "ready") {
+    openSeatPanel(p.id);
   }
 }
 
@@ -520,7 +649,7 @@ function renderControls(g) {
       pickDealer: "The host is choosing the dealer…",
       ready: "Waiting for the next hand to be dealt…",
       betting: actor ? `Action on ${actor.name}` : "Hand in progress",
-      awarding: "The host is settling the hand…",
+      awarding: playersMsg(g) || "The host is settling the hand…",
     }[g.stage] || "";
     return;
   }
@@ -546,18 +675,28 @@ function renderControls(g) {
     msg.textContent = actor
       ? `Action on ${actor.name}. Tap any seat to act for someone else.`
       : "Betting done — end the hand to pick the winner.";
-    row.append(
-      button("End hand", () => { state.game.stage = "awarding"; state.game.actionId = null; local.winners.clear(); broadcast(); }),
-      undoBtn, lobbyBtn);
+    row.append(button("End hand", startAwarding), undoBtn, lobbyBtn);
   } else if (g.stage === "awarding") {
+    const pot = g.pots[g.potIndex];
+    const label = g.pots.length > 1 ? potLabel(g.potIndex) : "Pot";
+    const names = pot.eligible.map((id) => byId(id)?.name || "?");
     const n = local.winners.size;
-    msg.textContent = "Tap the winner. Tap more than one to split it evenly.";
-    const ok = button(n > 1 ? `Split ${money(inPlay())} ${n} ways` : `Award ${money(inPlay())}`,
-      () => award([...local.winners]));
+    msg.textContent = `${label} ${money(pot.amount)} — tap the winner (${names.join(", ")}). Tap more than one to split it.`;
+    const ok = button(n > 1 ? `Split ${label.toLowerCase()} ${n} ways` : `Award ${label.toLowerCase()}`,
+      () => awardCurrentPot([...local.winners]));
     ok.disabled = n === 0;
-    row.append(ok,
-      button("Back to betting", () => { state.game.stage = "betting"; local.winners.clear(); broadcast(); }, "btn btn-ghost"));
+    row.append(ok, undoBtn);
   }
+  if (g.stage === "ready" || g.stage === "pickDealer") {
+    row.append(button("Add player", openAddPanel, "btn btn-ghost"));
+  }
+}
+
+function playersMsg(g) {
+  if (g.stage !== "awarding" || !g.pots) return "";
+  const pot = g.pots[g.potIndex];
+  const label = g.pots.length > 1 ? potLabel(g.potIndex) : "the pot";
+  return `The host is awarding ${label} (${money(pot.amount)})…`;
 }
 
 function renderActionPanel(g) {
@@ -597,7 +736,7 @@ function startHost(saved) {
   state.blinds = saved.blinds || { sb: "", bb: "" };
   state.game = saved.game || null;
   // After a host refresh, everyone shows as offline until they reconnect.
-  state.players = (saved.players || []).map((p) => ({ ...p, online: p.id === HOST_ID }));
+  state.players = (saved.players || []).map((p) => ({ ...p, online: p.id === HOST_ID || !!p.manual }));
   let me = byId(HOST_ID);
   if (!me) {
     me = { id: HOST_ID, buyIn: "", online: true };
@@ -715,9 +854,43 @@ function movePlayer(index, dir) {
 
 function removePlayer(playerId) {
   const p = byId(playerId);
-  if (!p || playerId === HOST_ID || !confirm(`Remove ${p.name} from the room?`)) return;
+  if (!p) return;
+  const g = state.game;
+  const h = hand();
+  const chips = p.stack != null ? ` They're leaving with ${money(p.stack)} in chips.` : "";
+  const deadMoney = h && contribOf(playerId) > 0 ? ` Their ${money(contribOf(playerId))} bet this hand stays in the pot.` : "";
+  if (!confirm(`Remove ${p.name} from the game?${chips}${deadMoney}`)) return;
+  snapshot();
+  // Mid-hand, they fold: their chips already bet stay in the pot as dead money.
+  if (h && playerId in h.contrib && !h.folded.includes(playerId)) h.folded.push(playerId);
+  // Keep the dealer button moving correctly if the dealer leaves.
+  if (g && g.dealerId === playerId && !h) {
+    const next = nextAfter(playerId, (x) => x.id !== playerId && hasChips(x));
+    g.dealerId = next ? next.id : null;
+    if (!g.dealerId) g.stage = "pickDealer";
+  }
+  if (g && g.actionId === playerId) {
+    const next = nextAfter(playerId, (x) => x.id !== playerId && canAct(x));
+    g.actionId = next ? next.id : null;
+  }
+  if (g) g.lastMsg = `${p.name} left the game${p.stack != null ? ` with ${money(p.stack)}` : ""}.`;
+  local.seatPanelId = null;
+
+  if (playerId === HOST_ID) {
+    // The host can't leave their own room — they just stop playing.
+    p.buyIn = "";
+    delete p.stack;
+    delete p.rebuys;
+    broadcast();
+    return;
+  }
+
   state.players = state.players.filter((x) => x.id !== playerId);
-  if (state.game && state.game.actionId === playerId) state.game.actionId = null;
+  // If only one player is left in the hand, they win it.
+  if (h && g.stage === "betting") {
+    const live = seated().filter((x) => inHand(x));
+    if (live.length === 1) { awardAllTo(live[0].id); return; }
+  }
   for (const [cid, entry] of state.conns) {
     if (entry.playerId === playerId) {
       if (entry.conn.open) entry.conn.send({ type: "removed" });
@@ -725,6 +898,69 @@ function removePlayer(playerId) {
     }
   }
   broadcast();
+}
+
+// ---------- host: add players, rebuys ----------
+
+function openAddPanel() {
+  local.seatPanelId = null;
+  $("seat-panel").classList.add("hidden");
+  $("add-name").value = "";
+  $("add-buyin").value = "";
+  $("add-panel").classList.remove("hidden");
+  $("add-name").focus();
+}
+
+function closeAddPanel() {
+  $("add-panel").classList.add("hidden");
+}
+
+function addPlayer(name, buyIn) {
+  const p = {
+    id: "m-" + randomId(),
+    name,
+    buyIn: buyIn > 0 ? r2(buyIn) : "",
+    online: true,
+    manual: true, // added by the host, no device of their own
+  };
+  if (state.game && buyIn > 0) p.stack = r2(buyIn);
+  state.players.push(p);
+  if (state.game) state.game.lastMsg = `${name} joined${buyIn > 0 ? ` with ${money(buyIn)}` : ""}.`;
+  broadcast();
+}
+
+function rebuy(playerId, amount) {
+  const p = byId(playerId);
+  amount = r2(amount);
+  if (!p || !(amount > 0)) return;
+  snapshot();
+  p.buyIn = r2(num(p.buyIn) + amount);
+  p.stack = r2(stackOf(p) + amount);
+  p.rebuys = (p.rebuys || 0) + 1;
+  if (state.game) state.game.lastMsg = `${p.name} rebuys for ${money(amount)}.`;
+  broadcast();
+}
+
+function openSeatPanel(playerId) {
+  closeAddPanel();
+  local.seatPanelId = playerId;
+  $("sp-rebuy").value = "";
+  renderSeatPanel(state.game || {});
+  $("sp-rebuy").focus();
+}
+
+function renderSeatPanel(g) {
+  const p = local.seatPanelId ? byId(local.seatPanelId) : null;
+  const show = state.role === "host" && p && g.stage === "ready";
+  $("seat-panel").classList.toggle("hidden", !show);
+  if (!show) {
+    local.seatPanelId = null;
+    return;
+  }
+  $("sp-name").textContent = p.name;
+  const rebuys = p.rebuys ? ` · ${p.rebuys} rebuy${p.rebuys > 1 ? "s" : ""}` : "";
+  $("sp-sub").textContent = `Chips ${money(stackOf(p))} · bought in ${money(p.buyIn)}${rebuys}`;
+  $("sp-remove").textContent = p.id === HOST_ID ? "Stop playing (stay as bank)" : "Remove from game";
 }
 
 function setPhase(phase) {
@@ -847,6 +1083,25 @@ $("join-form").addEventListener("submit", (e) => {
 $("sb-input").addEventListener("input", (e) => setBlind("sb", e.target.value));
 $("bb-input").addEventListener("input", (e) => setBlind("bb", e.target.value));
 $("start-btn").addEventListener("click", () => setPhase("table"));
+$("lobby-add-btn").addEventListener("click", openAddPanel);
+$("add-close").addEventListener("click", closeAddPanel);
+$("add-panel").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = cleanName($("add-name").value);
+  if (!name) return;
+  addPlayer(name, num($("add-buyin").value));
+  closeAddPanel();
+});
+$("sp-close").addEventListener("click", () => { local.seatPanelId = null; renderSeatPanel(state.game || {}); });
+function doRebuy() {
+  const amount = num($("sp-rebuy").value);
+  if (!(amount > 0)) { $("sp-rebuy").focus(); return; }
+  $("sp-rebuy").value = "";
+  rebuy(local.seatPanelId, amount);
+}
+$("sp-rebuy-btn").addEventListener("click", doRebuy);
+$("sp-rebuy").addEventListener("keydown", (e) => { if (e.key === "Enter") doRebuy(); });
+$("sp-remove").addEventListener("click", () => removePlayer(local.seatPanelId));
 $("reset-btn").addEventListener("click", resetGame);
 
 const actingPlayer = () => byId($("action-panel").dataset.for);
@@ -908,3 +1163,6 @@ if (typeof Peer === "undefined") {
     $("host-name").focus();
   }
 }
+
+// Re-place bets when the table flips between tall (phone) and wide layouts.
+window.addEventListener("resize", () => { if (state.phase === "table") renderTable(); });
