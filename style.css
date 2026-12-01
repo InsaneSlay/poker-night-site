@@ -177,7 +177,6 @@ input[type="text"]:focus { border-color: var(--gold); }
   margin-bottom: 8px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
-  animation: pop 0.25s ease-out;
 }
 .players .avatar {
   width: 32px; height: 32px; flex: none;
@@ -190,6 +189,133 @@ input[type="text"]:focus { border-color: var(--gold); }
 .count { display: inline-block; min-width: 22px; padding: 1px 7px; margin-left: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); color: var(--ink); text-align: center; }
 .empty { font-style: italic; }
 .note { margin-top: 20px; font-size: 13px; color: var(--muted); text-align: center; }
+
+/* ---- Lobby: buy-ins + ordering ---- */
+.players li { gap: 10px; padding: 10px 12px; }
+.players li.offline { opacity: 0.5; }
+.pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { margin-left: 8px; font-size: 11px; color: var(--muted); }
+.tag.you { color: var(--gold); }
+.players .you { margin-left: 8px; } /* override old rule */
+
+.order { display: flex; flex-direction: column; gap: 2px; }
+.icon-btn {
+  width: 26px; height: 20px;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.icon-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.icon-btn:disabled { opacity: 0.25; cursor: default; }
+.icon-btn.remove { height: 28px; width: 28px; font-size: 12px; background: transparent; color: var(--muted); }
+.icon-btn.remove:hover { color: #ff9aa0; border-color: rgba(200, 50, 60, 0.6); }
+
+.buyin {
+  display: flex; align-items: center; gap: 2px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--gold);
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.buyin:focus-within { border-color: var(--gold); }
+.buyin input {
+  width: 72px;
+  padding: 8px 0;
+  font: 600 15px "Inter", sans-serif;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.buyin input::-webkit-outer-spin-button,
+.buyin input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.buyin-text { font-weight: 600; color: var(--gold); }
+
+.total { display: flex; justify-content: space-between; margin: 14px 2px 0; color: var(--muted); }
+.total strong { color: var(--gold); font-size: 18px; }
+
+/* ---- Game: oval poker table ---- */
+.table.wide { max-width: 1100px; padding-top: 24px; }
+.table.wide .brand { display: none; }
+.game { text-align: center; }
+.table-wrap { padding: 56px 70px; }
+.poker-table {
+  position: relative;
+  width: 100%;
+  max-width: calc((100vh - 230px) * 16 / 9);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #5a3a22, #2b1a0e);   /* wood rail */
+  padding: 22px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.8), inset 0 2px 4px rgba(255, 255, 255, 0.15);
+}
+.felt {
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: radial-gradient(ellipse at center, #13804f 0%, #0b5d3b 55%, #063a25 100%);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(232, 194, 106, 0.35);
+}
+.felt-center { display: grid; gap: 6px; }
+.felt-logo {
+  font-family: "Playfair Display", Georgia, serif;
+  font-weight: 900;
+  font-size: clamp(28px, 6vw, 52px);
+  color: rgba(232, 194, 106, 0.85);
+}
+.felt-bank, .felt-total { font-size: 14px; color: rgba(245, 241, 230, 0.8); }
+.felt-total strong { color: var(--gold); font-size: 18px; }
+
+#seats { position: absolute; inset: 0; }
+.seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 104px;
+  padding: 10px 14px 9px;
+  background: #121212;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7);
+}
+.seat.me { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232, 194, 106, 0.35), 0 10px 24px rgba(0, 0, 0, 0.7); }
+.seat.offline { opacity: 0.5; }
+.seat-num {
+  position: absolute; top: -10px; left: -10px;
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 700;
+  color: #1c1405; background: var(--gold);
+  border-radius: 50%;
+}
+.seat-name { font-weight: 600; font-size: 15px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat-stack { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; color: var(--gold); font-weight: 600; }
+.mini-chip {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 3px dashed #fff;
+  box-shadow: 0 0 0 1.5px var(--red);
+}
+#back-btn { max-width: 260px; }
+
+/* Phones: stand the table up so seats fit */
+@media (max-width: 640px) {
+  .table-wrap { padding: 40px 46px; }
+  .poker-table { aspect-ratio: 9 / 15; padding: 14px; max-width: calc((100vh - 200px) * 9 / 15); min-width: 230px; }
+  .seat { min-width: 84px; padding: 8px 10px 7px; }
+  .seat-name { font-size: 13px; max-width: 96px; }
+  .seat-stack { font-size: 13px; }
+}
 
 .hidden { display: none !important; }
 

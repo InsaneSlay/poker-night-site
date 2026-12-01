@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="table">
+  <main class="table" id="main">
     <header class="brand">
       <div class="suits" aria-hidden="true">♠ ♥ ♣ ♦</div>
       <div class="title-wrap">
@@ -74,8 +74,28 @@
       <h3>Players <span class="count" id="player-count">0</span></h3>
       <ul id="player-list" class="players"></ul>
       <p id="empty" class="muted empty">Waiting for players to join…</p>
+      <p id="total-row" class="total hidden">Total buy-ins <strong id="lobby-total">$0</strong></p>
 
+      <button id="start-btn" class="btn hidden" type="button" disabled>Start game</button>
+      <p id="waiting-start" class="note hidden">Waiting for the host to start the game…</p>
       <p id="host-note" class="note hidden">Keep this page open — your browser is running the room.</p>
+    </section>
+
+    <!-- Game: oval poker table -->
+    <section id="view-game" class="game hidden">
+      <div class="table-wrap">
+        <div class="poker-table">
+          <div class="felt">
+            <div class="felt-center">
+              <div class="felt-logo">All In</div>
+              <div class="felt-bank">Bank: <span id="game-bank">—</span></div>
+              <div class="felt-total">In play <strong id="game-total">$0</strong></div>
+            </div>
+          </div>
+          <div id="seats"></div>
+        </div>
+      </div>
+      <button id="back-btn" class="btn btn-ghost hidden" type="button">Back to lobby</button>
     </section>
 
     <!-- Error -->
