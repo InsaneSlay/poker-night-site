@@ -386,22 +386,23 @@ function actCall(p) {
   const need = toCall(p);
   if (need <= 0) logLine(`${p.name} checks`);
   else {
-    const a = put(p, need);
-    logLine(stackOf(p) === 0 ? `${p.name} calls ${money(a)} — all in` : `${p.name} calls ${money(a)}`);
+    put(p, need);
+    // Say the matched total ("calls $10"), which is what everyone sees on the table.
+    logLine(`${p.name} calls ${money(streetOf(p.id))}${stackOf(p) === 0 ? " — all in" : ""}`);
   }
   afterAction(p);
 }
 
-function actRaise(p, by) {
-  by = r2(by);
-  if (!(by > 0)) return;
-  snapshot();
+// `to` is the player's total bet on this street after the raise
+// ("raise to $10"), not an amount added on top of the current bet.
+function actRaise(p, to) {
+  to = r2(to);
   const top = maxStreet();
-  const a = put(p, toCall(p) + by);
-  const verb = top > 0 ? "raises" : "bets";
-  logLine(stackOf(p) === 0
-    ? `${p.name} ${verb} to ${money(streetOf(p.id))} — all in`
-    : top > 0 ? `${p.name} raises ${money(by)} (to ${money(streetOf(p.id))})` : `${p.name} bets ${money(by)}`);
+  if (!(to > top)) return false;
+  snapshot();
+  const a = put(p, to - streetOf(p.id));
+  const verb = top > 0 ? "raises to" : "bets";
+  logLine(`${p.name} ${verb} ${money(streetOf(p.id))}${stackOf(p) === 0 ? " — all in" : ""}`);
   afterAction(p, top);
   return a;
 }
@@ -886,10 +887,16 @@ function renderActionPanel(g) {
   if (!show) return;
   const need = toCall(p);
   $("ap-name").textContent = p.name;
-  $("ap-sub").textContent = `Stack ${money(stackOf(p))} · in this hand ${money(contribOf(p.id))}`;
-  $("ap-call").textContent = need > 0 ? `Call ${money(need)}` : "Check";
-  $("ap-raise-btn").textContent = maxStreet() > 0 ? "Raise" : "Bet";
-  $("ap-raise").placeholder = maxStreet() > 0 ? "Raise by" : "Bet amount";
+  const top = maxStreet();
+  const mine = streetOf(p.id);
+  $("ap-sub").textContent = `Stack ${money(stackOf(p))} · bet this round ${money(mine)}`
+    + (top > mine ? ` · to match ${money(top)}` : "");
+  // Show the total they'll have in front of them, plus the extra chips it takes.
+  $("ap-call").textContent = need > 0 ? `Call ${money(mine + need)} (+${money(need)})` : "Check";
+  $("ap-raise-btn").textContent = top > 0 ? "Raise to" : "Bet";
+  $("ap-raise").placeholder = top > 0 ? `Raise to (more than ${money(top)})` : "Bet amount";
+  $("ap-raise").min = String(top);
+  $("ap-raise").max = String(r2(mine + stackOf(p)));
   $("ap-allin").textContent = `All in (${money(stackOf(p))})`;
   panel.dataset.for = p.id;
 }
@@ -1290,10 +1297,20 @@ $("ap-call").addEventListener("click", () => { const p = actingPlayer(); if (p) 
 $("ap-allin").addEventListener("click", () => { const p = actingPlayer(); if (p) actAllIn(p); });
 function doRaise() {
   const p = actingPlayer();
-  const by = num($("ap-raise").value);
-  if (!p || !(by > 0)) { $("ap-raise").focus(); return; }
-  $("ap-raise").value = "";
-  actRaise(p, by);
+  const input = $("ap-raise");
+  if (!p) return;
+  const top = maxStreet();
+  const most = r2(streetOf(p.id) + stackOf(p));
+  // More than they have = all in for what they have.
+  const to = Math.min(num(input.value), most);
+  if (!(to > top)) {
+    input.value = "";
+    input.placeholder = top > 0 ? `Must be more than ${money(top)}` : "Enter a bet";
+    input.focus();
+    return;
+  }
+  input.value = "";
+  actRaise(p, to);
 }
 $("ap-raise-btn").addEventListener("click", doRaise);
 $("ap-raise").addEventListener("keydown", (e) => { if (e.key === "Enter") doRaise(); });
